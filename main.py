@@ -1,5 +1,12 @@
 import sys
 import os
+
+try:
+    from ultralytics import YOLO as _PRELOADED_YOLO
+except Exception as e:
+    _PRELOADED_YOLO = None
+    print(f"Advertencia: no se pudo precargar YOLO antes de PyQt: {e}")
+
 from PyQt5.QtWidgets import QApplication
 from main_window import MainWindow
 from database import init_db

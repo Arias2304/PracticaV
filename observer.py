@@ -148,8 +148,10 @@ class SafetyMonitorSubject(Subject):
         # If grouping produced no per-person records (detector returns global class names
         # without suffixes), synthesize a single person from presence/absence of classes
         if not people:
-            has_helmet = 'helmet' in classes_detected
-            has_vest = ('vest' in classes_detected) or ('reflective' in classes_detected)
+            explicit_no_helmet = 'not_helmet' in classes_detected
+            explicit_no_vest = 'not_reflective' in classes_detected
+            has_helmet = ('helmet' in classes_detected) and not explicit_no_helmet
+            has_vest = (('vest' in classes_detected) or ('reflective' in classes_detected)) and not explicit_no_vest
             user_id = None
             # if qr_data has a string under 'any', use it
             if isinstance(qr_data, dict):
@@ -159,12 +161,20 @@ class SafetyMonitorSubject(Subject):
                     # fallback to first available mapping value
                     first = next(iter(qr_data.values()), None)
                     user_id = first
-            people = [{'helmet': has_helmet, 'vest': has_vest, 'user_id': user_id}]
+            people = [{
+                'helmet': has_helmet,
+                'vest': has_vest,
+                'not_helmet': explicit_no_helmet,
+                'not_vest': explicit_no_vest,
+                'user_id': user_id,
+            }]
 
         # Para cada persona generar alertas por falta de equipo
         for i, person in enumerate(people, 1):
-            has_helmet = person.get('helmet', False)
-            has_vest = person.get('vest', False)
+            explicit_no_helmet = person.get('not_helmet', False)
+            explicit_no_vest = person.get('not_vest', False)
+            has_helmet = person.get('helmet', False) and not explicit_no_helmet
+            has_vest = person.get('vest', False) and not explicit_no_vest
             user_id = person.get('user_id') or None
             pid = i  # person identifier for QR mapping
             
@@ -234,9 +244,9 @@ class SafetyMonitorSubject(Subject):
 
             # Check for each type of violation
             violations = []
-            if not has_helmet:
+            if explicit_no_helmet or not has_helmet:
                 violations.append('Falta Casco')
-            if not has_vest:
+            if explicit_no_vest or not has_vest:
                 violations.append('Falta Chaleco')
             
             # 各人物の違反に対して1回だけアラートを生成
@@ -275,13 +285,23 @@ class SafetyMonitorSubject(Subject):
                 continue
             pid = int(idx)
             if pid not in people:
-                people[pid] = {'helmet': False, 'vest': False, 'user_id': None}
+                people[pid] = {
+                    'helmet': False,
+                    'vest': False,
+                    'not_helmet': False,
+                    'not_vest': False,
+                    'user_id': None,
+                }
 
             # base puede incluir ubicacion, ej 'qr_head' o 'qr_body' o simplemente 'qr'
             if base == 'helmet':
                 people[pid]['helmet'] = True
+            elif base == 'not_helmet':
+                people[pid]['not_helmet'] = True
             elif base in ('vest', 'reflective'):
                 people[pid]['vest'] = True
+            elif base in ('not_vest', 'not_reflective'):
+                people[pid]['not_vest'] = True
             elif base.startswith('qr'):
                 # Preferencia: si qr_data contiene una clave específica para este qr (p.e. 'qr_1'), usarla
                 key = f"qr_{pid}"
